@@ -1,4 +1,6 @@
 from decimal import Decimal
+from typing import List, Optional
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +17,13 @@ class Settings(BaseSettings):
     LOGSTASH_PORT: int = 50000
     LOGSTASH_TIMEOUT_SEC: float = 1.0
 
+    # Seguridad e Interoperabilidad (SPEC-11)
+    CORS_ALLOWED_ORIGINS: str = ""
+    DOCS_ENABLED: Optional[bool] = None
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_REQUESTS_PER_MIN: int = 120
+    MODSEC_RULE_ENGINE: str = "On"
+
     DATABASE_URL: str = "sqlite+aiosqlite:///./deposits.db"
 
     ACCOUNTS_SERVICE_URL: str = "http://localhost:8081"
@@ -25,6 +34,26 @@ class Settings(BaseSettings):
     MIN_DEPOSIT_USD: Decimal = Decimal("1.00")
     MAX_DIGITAL_DEPOSIT_USD: Decimal = Decimal("5000.00")
     MAX_BRANCH_DEPOSIT_USD: Decimal = Decimal("50000.00")
+
+    @field_validator("DOCS_ENABLED", mode="before")
+    @classmethod
+    def _empty_str_to_none(cls, value):
+        if value == "":
+            return None
+        return value
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        origins = [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
+        if self.ENV.lower() == "production":
+            return [origin for origin in origins if origin != "*"]
+        return origins if origins else ["*"]
+
+    @property
+    def docs_active(self) -> bool:
+        if self.DOCS_ENABLED is not None:
+            return self.DOCS_ENABLED
+        return self.ENV.lower() != "production"
 
 
 settings = Settings()

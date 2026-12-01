@@ -7,16 +7,20 @@ from src.domain.models import DepositStatus, DepositType
 
 
 class OriginDetailsDTO(BaseModel):
-    depositor_id_type: Optional[str] = Field(None, example="DNI")
-    depositor_id_number: Optional[str] = Field(None, example="74883321")
-    depositor_full_name: Optional[str] = Field(None, example="Carlos Gomez")
-    branch_id: Optional[str] = Field(None, example="BR-MIRAFLORES-01")
-    teller_id: Optional[str] = Field(None, example="USER-TL-509")
+    model_config = ConfigDict(extra="forbid")
+
+    depositor_id_type: Optional[str] = Field(None, max_length=32, example="DNI")
+    depositor_id_number: Optional[str] = Field(None, max_length=64, example="74883321")
+    depositor_full_name: Optional[str] = Field(None, max_length=128, example="Carlos Gomez")
+    branch_id: Optional[str] = Field(None, max_length=64, example="BR-MIRAFLORES-01")
+    teller_id: Optional[str] = Field(None, max_length=64, example="USER-TL-509")
 
 
 class AmlDeclarationDTO(BaseModel):
-    aml_form_id: str = Field(..., example="AML-2026-00492")
-    funds_source: str = Field(..., example="SALARY")
+    model_config = ConfigDict(extra="forbid")
+
+    aml_form_id: str = Field(..., max_length=64, example="AML-2026-00492")
+    funds_source: str = Field(..., max_length=64, example="SALARY")
 
 
 class DepositCreateRequest(BaseModel):

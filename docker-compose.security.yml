@@ -1,0 +1,21 @@
+services:
+  waf-proxy:
+    image: owasp/modsecurity-crs:nginx
+    container_name: usd-deposit-waf
+    restart: unless-stopped
+    depends_on:
+      usd-deposit-service:
+        condition: service_started
+    environment:
+      PORT: "8080"
+      BACKEND: "http://usd-deposit-service:8000"
+      MODSEC_RULE_ENGINE: ${MODSEC_RULE_ENGINE:-On}
+      PARANOIA: "1"
+      ALLOWED_METHODS: "GET POST OPTIONS HEAD"
+      ALLOWED_REQUEST_CONTENT_TYPE: "|application/json| |application/problem+json|"
+      PROXY_TIMEOUT: "30s"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./security/waf/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro
+      - ./security/waf/modsecurity-exclusions.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro

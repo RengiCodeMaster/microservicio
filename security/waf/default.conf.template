@@ -1,0 +1,58 @@
+log_format waf_json escape=json '{'
+    '"timestamp":"$time_iso8601",'
+    '"level":"INFO",'
+    '"service":"usd-deposit-waf",'
+    '"environment":"production",'
+    '"logger":"nginx.waf",'
+    '"method":"$request_method",'
+    '"path":"$uri",'
+    '"status":$status,'
+    '"correlation_id":"$http_x_correlation_id",'
+    '"channel":"$http_x_channel",'
+    '"duration_ms":$request_time,'
+    '"client_ip":"$remote_addr"'
+'}';
+
+server {
+    listen ${PORT} default_server;
+    server_name _;
+
+    server_tokens off;
+    access_log /dev/stdout waf_json;
+    error_log /dev/stderr warn;
+
+    modsecurity on;
+    modsecurity_rules_file /etc/modsecurity.d/include.conf;
+
+    # Respuestas RFC 9457 (ProblemDetails) ante bloqueos del WAF (SPEC-11 SEC-INT-001)
+    error_page 403 = @waf_forbidden;
+
+    location @waf_forbidden {
+        default_type application/problem+json;
+        add_header X-Correlation-ID "$http_x_correlation_id" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 403 '{"type":"https://banco.com/errors/ERR_WAF_BLOCKED","title":"Solicitud bloqueada por el Agente Protector WAF","status":403,"detail":"La petición fue rechazada por políticas de seguridad perimetral.","instance":"$request_uri","code":"ERR_WAF_BLOCKED","correlation_id":"$http_x_correlation_id"}';
+    }
+
+    location / {
+        proxy_pass ${BACKEND};
+        proxy_http_version 1.1;
+
+        # Preservación obligatoria de headers de interoperabilidad (SPEC-11)
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Correlation-ID $http_x_correlation_id;
+        proxy_set_header traceparent $http_traceparent;
+        proxy_set_header Idempotency-Key $http_idempotency_key;
+        proxy_set_header X-Idempotency-Key $http_x_idempotency_key;
+        proxy_set_header X-Channel $http_x_channel;
+        proxy_set_header Content-Type $content_type;
+
+        proxy_pass_request_headers on;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 30s;
+    }
+}
