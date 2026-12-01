@@ -1,0 +1,28 @@
+filebeat.inputs:
+  - type: container
+    paths:
+      - /var/lib/docker/containers/*/*.log
+    parsers:
+      - container:
+          format: docker
+    processors:
+      - decode_json_fields:
+          fields: ["message"]
+          target: ""
+          overwrite_keys: true
+          add_error_key: false
+
+processors:
+  - add_docker_metadata:
+      host: "unix:///var/run/docker.sock"
+  - drop_event:
+      when:
+        not:
+          equals:
+            container.name: "usd-deposit-service"
+
+output.logstash:
+  hosts: ["${LOGSTASH_HOST:logstash}:${LOGSTASH_BEATS_PORT:5044}"]
+
+logging.level: warning
+logging.to_files: false

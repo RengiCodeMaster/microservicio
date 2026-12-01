@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     PORT: int = 8000
     LOG_LEVEL: str = "INFO"
 
+    LOGSTASH_ENABLED: bool = False
+    LOGSTASH_HOST: str = "logstash"
+    LOGSTASH_PORT: int = 50000
+    LOGSTASH_TIMEOUT_SEC: float = 1.0
+
     DATABASE_URL: str = "sqlite+aiosqlite:///./deposits.db"
 
     ACCOUNTS_SERVICE_URL: str = "http://localhost:8081"

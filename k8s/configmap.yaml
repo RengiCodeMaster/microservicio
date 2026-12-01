@@ -11,6 +11,10 @@ data:
   ENV: "production"
   PORT: "8000"
   LOG_LEVEL: "INFO"
+  LOGSTASH_ENABLED: "false"
+  LOGSTASH_HOST: "logstash"
+  LOGSTASH_PORT: "50000"
+  LOGSTASH_TIMEOUT_SEC: "1.0"
   # Base de datos: ruta con volumen dedicado para persistencia
   DATABASE_URL: "sqlite+aiosqlite:////app/data/deposits.db"
   # URL interna del Microservicio de Cuentas (Mock en namespace deposit)

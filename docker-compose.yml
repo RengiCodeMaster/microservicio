@@ -50,9 +50,14 @@ services:
       accounts-mock:
         condition: service_started
     environment:
-      APP_NAME: usd-deposit-service
+      APP_NAME: ${APP_NAME:-usd-deposit-service}
       ENV: ${ENV:-development}
       PORT: 8000
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOGSTASH_ENABLED: ${LOGSTASH_ENABLED:-false}
+      LOGSTASH_HOST: ${LOGSTASH_HOST:-logstash}
+      LOGSTASH_PORT: ${LOGSTASH_PORT:-50000}
+      LOGSTASH_TIMEOUT_SEC: ${LOGSTASH_TIMEOUT_SEC:-1.0}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgrespassword}@postgres-db:5432/${POSTGRES_DB:-deposits_db}
       ACCOUNTS_SERVICE_URL: http://accounts-mock:8081
       ACCOUNTS_SERVICE_TIMEOUT_SEC: 5.0

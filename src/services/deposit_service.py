@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from src.core.config import settings
 from src.core.exceptions import (
+    AppException,
     DailyLimitExceededError,
     IdempotencyConflictError,
 )
@@ -58,7 +59,13 @@ class DepositService:
             if idem_record.status == IdempotencyStatus.COMPLETED and idem_record.response_payload:
                 logger.info(
                     f"Respuesta idempotente devuelta para clave {idempotency_key}",
-                    extra={"correlation_id": correlation_id},
+                    extra={
+                        "correlation_id": correlation_id,
+                        "deposit_id": idem_record.response_payload.get("deposit_id"),
+                        "channel": channel.value,
+                        "target_account_id": request.target_account_id,
+                        "amount": request.amount,
+                    },
                 )
                 return idem_record.response_code or 200, DepositResponseDTO(**idem_record.response_payload)
             if idem_record.status == IdempotencyStatus.PROCESSING:
@@ -152,11 +159,33 @@ class DepositService:
                 response_payload=response_dto.model_dump(mode="json"),
             )
 
+            logger.info(
+                f"Depósito completado {deposit_record.id}",
+                extra={
+                    "correlation_id": correlation_id,
+                    "deposit_id": deposit_record.id,
+                    "channel": channel.value,
+                    "target_account_id": deposit_record.target_account_id,
+                    "amount": deposit_record.amount,
+                },
+            )
+
             return 201, response_dto
 
         except Exception as exc:
             # Actualizar estado según corresponda
             new_status = DepositStatus.FAILED_REVERSED if deposit_record.status == DepositStatus.PENDING_CREDIT else DepositStatus.REJECTED
+            logger.error(
+                f"Depósito {deposit_id} finalizado con estado {new_status.value}: {exc}",
+                extra={
+                    "correlation_id": correlation_id,
+                    "deposit_id": deposit_id,
+                    "channel": channel.value,
+                    "target_account_id": request.target_account_id,
+                    "amount": request.amount,
+                },
+                exc_info=not isinstance(exc, AppException),
+            )
             await self.deposit_repo.update_status(
                 deposit_record,
                 new_status,

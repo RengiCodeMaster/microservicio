@@ -11,7 +11,8 @@ from src.api.v1.deposits import router as deposits_router
 from src.core.config import settings
 from src.core.database import Base, engine
 from src.core.exceptions import AppException
-from src.core.logging import logger
+from src.core.logging import logger, shutdown_logging
+from src.domain.models import ChannelType
 from src.schemas.problem_details import ProblemDetails
 
 
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
     yield
     logger.info("Cerrando conexiones de base de datos...")
     await engine.dispose()
+    shutdown_logging()
 
 
 app = FastAPI(
@@ -59,12 +61,17 @@ async def correlation_and_metrics_middleware(request: Request, call_next):
     response.headers["X-Correlation-ID"] = correlation_id
 
     # Log estructurado
+    log_extra = {
+        "correlation_id": correlation_id,
+        "duration_ms": round(elapsed_ms, 2),
+    }
+    raw_channel = request.headers.get("X-Channel")
+    if raw_channel in {c.value for c in ChannelType}:
+        log_extra["channel"] = raw_channel
+
     logger.info(
         f"{request.method} {request.url.path} -> {response.status_code} ({elapsed_ms:.2f}ms)",
-        extra={
-            "correlation_id": correlation_id,
-            "duration_ms": round(elapsed_ms, 2),
-        },
+        extra=log_extra,
     )
     return response
 

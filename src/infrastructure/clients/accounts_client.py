@@ -10,7 +10,7 @@ from src.core.exceptions import (
     AccountNotFoundError,
     AccountsServiceUnavailableError,
 )
-from src.core.logging import logger
+from src.core.logging import logger, mask_account_id
 from src.domain.rules import validate_account_eligibility
 
 
@@ -60,11 +60,20 @@ class AccountsServiceClient:
         headers = {"X-Correlation-ID": correlation_id}
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
+            start_time = time.perf_counter()
             try:
                 response = await client.get(url, headers=headers)
             except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                elapsed_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
                 self.circuit_breaker.record_failure()
-                logger.error(f"Falla de red/timeout consultando cuenta {account_id}: {exc}", extra={"correlation_id": correlation_id})
+                logger.error(
+                    f"Falla de red/timeout consultando cuenta {mask_account_id(account_id)}: {exc}",
+                    extra={
+                        "correlation_id": correlation_id,
+                        "target_account_id": account_id,
+                        "duration_ms": elapsed_ms,
+                    },
+                )
                 raise AccountsServiceUnavailableError(f"No se pudo contactar al Microservicio de Cuentas: {exc}")
 
             if response.status_code == 200:
