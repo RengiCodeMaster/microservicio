@@ -21,8 +21,8 @@ server {
     access_log /dev/stdout waf_json;
     error_log /dev/stderr warn;
 
+    # ModSecurity y las reglas OWASP CRS se cargan automáticamente vía modsecurity.conf.template
     modsecurity on;
-    modsecurity_rules_file /etc/modsecurity.d/include.conf;
 
     # Respuestas RFC 9457 (ProblemDetails) ante bloqueos del WAF (SPEC-11 SEC-INT-001)
     error_page 403 = @waf_forbidden;
