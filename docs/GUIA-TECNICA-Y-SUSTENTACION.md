@@ -1,12 +1,14 @@
 # 📘 Guía Técnica Completa de Arquitectura, Despliegue y Sustentación
+
 ## Microservicio Bancario de Depósitos en Dólares (`usd-deposit-service`)
 
-> **Propósito del Documento:**  
+> **Propósito del Documento:**
 > Este documento sirve como guía de estudio, referencia técnica y libreto de sustentación académica y profesional. Explica en detalle cómo se diseñó, construyó, aseguró y desplegó el microservicio en **Amazon Web Services (AWS)** con **Kubernetes (EKS)** y **CI/CD con GitHub Actions**.
 
 ---
 
 ## 📑 Tabla de Contenidos
+
 1. [Ficha Técnica del Proyecto](#1-ficha-técnica-del-proyecto)
 2. [¿Cómo se Levantó el Servicio? (Paso a Paso)](#2-cómo-se-levantó-el-servicio-paso-a-paso)
 3. [Arquitectura del Software (Código y Patrones)](#3-arquitectura-del-software-código-y-patrones)
@@ -19,17 +21,17 @@
 
 ## 1. Ficha Técnica del Proyecto
 
-| Componente | Tecnología / Estándar | Justificación |
-| :--- | :--- | :--- |
-| **Lenguaje** | Python 3.11 | Rápido desarrollo, soporte asíncrono nativo (`async/await`) y tipado estático moderno. |
-| **Framework Web** | FastAPI (ASGI con Uvicorn) | Alto rendimiento (comparable con NodeJS y Go), validación automática y generación de OpenAPI 3.1 en tiempo real. |
-| **Base de Datos** | SQLite Asíncrono (`aiosqlite` + SQLAlchemy 2.0) | Persistencia ACID relacional ligera, con volumen persistente en disco sin bloqueo de eventos I/O. |
-| **Contenedores** | Docker (Multi-stage build) | Empaquetado inmutable, imágenes ultra ligeras (~75 MB) y ejecución segura sin permisos de administrador (non-root UID 1000). |
-| **Orquestador** | AWS EKS (Kubernetes v1.34) | Estándar de la industria para microservicios distribuidos: auto-recuperación, escalamiento horizontal y balanceo de tráfico. |
-| **Registro de Imágenes** | AWS ECR (Elastic Container Registry) | Almacenamiento privado, cifrado y de baja latencia dentro del centro de datos de AWS (`us-east-1`). |
-| **Balanceador de Carga** | AWS Elastic Load Balancer (ELB) | Exposición pública en Internet con puerto 80 redirigiendo internamente hacia los Pods en puerto 8000. |
-| **Pipeline CI/CD** | GitHub Actions | Automatización integral: ejecución de pruebas unitarias, compilación Docker y despliegue a Kubernetes con cada `git push`. |
-| **Autenticación Cloud** | OpenID Connect (OIDC Keyless) | Máxima seguridad en la nube: conexión entre GitHub y AWS sin almacenar contraseñas ni Access Keys fijas. |
+| Componente                      | Tecnología / Estándar                            | Justificación                                                                                                                  |
+| :------------------------------ | :------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ |
+| **Lenguaje**              | Python 3.11                                        | Rápido desarrollo, soporte asíncrono nativo (`async/await`) y tipado estático moderno.                                     |
+| **Framework Web**         | FastAPI (ASGI con Uvicorn)                         | Alto rendimiento (comparable con NodeJS y Go), validación automática y generación de OpenAPI 3.1 en tiempo real.             |
+| **Base de Datos**         | SQLite Asíncrono (`aiosqlite` + SQLAlchemy 2.0) | Persistencia ACID relacional ligera, con volumen persistente en disco sin bloqueo de eventos I/O.                               |
+| **Contenedores**          | Docker (Multi-stage build)                         | Empaquetado inmutable, imágenes ultra ligeras (~75 MB) y ejecución segura sin permisos de administrador (non-root UID 1000).  |
+| **Orquestador**           | AWS EKS (Kubernetes v1.34)                         | Estándar de la industria para microservicios distribuidos: auto-recuperación, escalamiento horizontal y balanceo de tráfico. |
+| **Registro de Imágenes** | AWS ECR (Elastic Container Registry)               | Almacenamiento privado, cifrado y de baja latencia dentro del centro de datos de AWS (`us-east-1`).                           |
+| **Balanceador de Carga**  | AWS Elastic Load Balancer (ELB)                    | Exposición pública en Internet con puerto 80 redirigiendo internamente hacia los Pods en puerto 8000.                         |
+| **Pipeline CI/CD**        | GitHub Actions                                     | Automatización integral: ejecución de pruebas unitarias, compilación Docker y despliegue a Kubernetes con cada `git push`. |
+| **Autenticación Cloud**  | OpenID Connect (OIDC Keyless)                      | Máxima seguridad en la nube: conexión entre GitHub y AWS sin almacenar contraseñas ni Access Keys fijas.                     |
 
 ---
 
@@ -70,25 +72,32 @@ flowchart TD
 ```
 
 ### Paso 1: Creación del Clúster EKS con `eksctl`
+
 Se utilizó la herramienta oficial `eksctl` para generar automáticamente los Stacks de AWS CloudFormation:
+
 - Se creó una red virtual aislada (**VPC**) con subredes públicas y privadas en la región `us-east-1` (Norte de Virginia).
 - Se levantó el **Control Plane** de Kubernetes administrado por AWS (versión 1.34).
 - Se asoció un grupo de cómputo (**NodeGroup**) con instancias EC2 de alto rendimiento (`m7i-flex.large`), equipadas con addons esenciales como `vpc-cni` (redes de pods), `kube-proxy`, `coredns` y `metrics-server`.
 
 ### Paso 2: Construcción y Publicación de la Imagen en AWS ECR
+
 1. Se programó un `Dockerfile` en dos etapas (**Multi-stage build**):
    - **Etapa 1 (builder):** Instala los compiladores de C y paquetes de Python en un directorio local.
    - **Etapa 2 (runner):** Copia únicamente los binarios requeridos a una imagen limpia de `python:3.11-slim`, desechando herramientas de compilación para reducir el peso y eliminar vectores de ataque.
 2. Se autenticó localmente con AWS ECR y se publicó la imagen con etiqueta `:v1`.
 
 ### Paso 3: Configuración de la Identidad Federada (OIDC)
+
 Para conectar GitHub Actions con AWS de forma profesional y segura:
+
 - Se activó el proveedor de identidad **OIDC de GitHub** en AWS IAM (`token.actions.githubusercontent.com`).
 - Se creó el rol `github-actions-deposit-role` con una política de confianza que **únicamente** autoriza solicitudes provenientes de tu repositorio exacto (`repo:RengiCodeMaster/microservicio:*`).
 - Se vinculó el rol a EKS usando las modernas **Access Entries** de Kubernetes de AWS, otorgando permisos de administración sin tocar el archivo obsoleto `aws-auth`.
 
 ### Paso 4: Despliegue de los Manifiestos de Kubernetes con Kustomize
+
 Mediante la carpeta `k8s/` y el comando `kubectl apply -k k8s/`, se crearon en orden:
+
 1. **`namespace.yaml`**: Crea el espacio de nombres aislado `deposit`.
 2. **`configmap.yaml`**: Inyecta configuraciones desacopladas (variables financieras, URL del servicio de cuentas, nivel de logs).
 3. **`deployment.yaml`**: Declara el Pod de la aplicación con:
@@ -129,6 +138,7 @@ microservicio/
 ```
 
 ### Ventajas de este Diseño:
+
 - **Testabilidad:** El núcleo de negocio (`domain` y `services`) no depende de la base de datos ni de AWS; puede probarse con pruebas unitarias en milisegundos.
 - **Desacoplamiento:** Si en el futuro cambiamos la base de datos de SQLite a PostgreSQL, solo se modifica `infrastructure/`, el resto del sistema queda intacto.
 - **Formato Estándar de Errores (RFC 7807):** Toda falla devuelve un JSON con `type`, `title`, `status`, `detail`, `code` y `correlation_id`, evitando respuestas genéricas no informativas.
@@ -138,6 +148,7 @@ microservicio/
 ## 4. Flujos del Sistema (Diagramas y Casos de Uso)
 
 ### Flujo 1: Petición de Depósito desde Billetera Digital USD
+
 Este es el flujo principal de integración cuando un compañero o cliente realiza un depósito:
 
 ```mermaid
@@ -151,7 +162,7 @@ sequenceDiagram
 
     Billetera->>ELB: POST /api/v1/deposits/usd (Idempotency-Key, Payload)
     ELB->>Deposit: Enruta petición al Pod activo
-    
+  
     Deposit->>Deposit: 1. Valida cabeceras (Idempotency-Key presente)
     Deposit->>DB: 2. Verifica si la Idempotency-Key ya fue procesada
     alt Si la llave ya existe con el mismo payload
@@ -177,7 +188,9 @@ sequenceDiagram
 ---
 
 ### Flujo 2: El Principio de Idempotencia Financiera
+
 En banca por Internet, si un usuario sufre un micro-corte de Wi-Fi justo después de hacer clic en "Depositar", su aplicación reintentará enviar el paquete.
+
 * **Sin Idempotencia:** El banco descontaría o acreditaría el dinero 2 veces.
 * **Con Idempotencia (Nuestro Microservicio):**
   1. Cada petición debe incluir la cabecera `Idempotency-Key: <UUIDv4>`.
@@ -187,6 +200,7 @@ En banca por Internet, si un usuario sufre un micro-corte de Wi-Fi justo despué
 ---
 
 ### Flujo 3: El Pipeline de CI/CD (GitHub Actions)
+
 Cada vez que el equipo realiza un `git push origin main`:
 
 ```mermaid
@@ -195,7 +209,7 @@ flowchart LR
     B -->|Éxito| C["2. Job: Docker Build & Push"]
     C -->|Imagen en ECR| D["3. Job: Deploy to EKS"]
     D -->|Rolling Update| E["Pods Actualizados en Vivo (Zero Downtime)"]
-    
+  
     B -.->|Falla un test| F["Pipeline se Cancela (Protege Producción)"]
 ```
 
@@ -208,15 +222,18 @@ flowchart LR
 ## 5. Seguridad Implementada
 
 ### A. Seguridad en la Nube (Cloud & IAM)
+
 - **Cero Credenciales Estáticas (Keyless CI/CD):** No existen contraseñas ni `AWS_SECRET_ACCESS_KEY` guardadas en GitHub. Usamos **OIDC**, donde AWS emite tokens criptográficos efímeros válidos solo por 15 minutos.
 - **Acceso por Lista Blanca:** El rol de IAM solo permite peticiones desde la rama `main` del repositorio `RengiCodeMaster/microservicio`.
 - **EKS Access Entries:** Acceso granular basado en RBAC nativo de Kubernetes.
 
 ### B. Seguridad en Contenedores (Docker & Linux)
+
 - **Ejecución como Usuario No-Root (`appuser` UID 1000):** Por defecto, un contenedor corre como `root`. Si un atacante vulnerara la aplicación, tendría privilegios de administrador en el host. Nuestro contenedor corre bajo un usuario sin privilegios.
 - **Reducción de Superficie de Ataque:** Al usar compilación multi-etapa, la imagen final no incluye compiladores (`gcc`), herramientas de desarrollo ni gestores de paquetes que un atacante pudiera usar para descargar malware.
 
 ### C. Seguridad Bancaria y Cumplimiento Normativo (Fintech)
+
 - **Prevención de Lavado de Activos (AML - Anti-Money Laundering):**
   - Depósitos unitarios $\ge \$10,000.00$ USD requieren obligatoriamente una declaración jurada del origen de los fondos (`aml_declaration`).
   - Límite acumulado diario por cliente fijado en $\$20,000.00$ USD.
@@ -228,12 +245,15 @@ flowchart LR
 ## 6. Resiliencia y Alta Disponibilidad
 
 ### 1. Patrón Circuit Breaker (Disyuntor)
+
 El cliente `AccountsServiceClient` incluye un disyuntor automático:
+
 - **Estado CERRADO (`CLOSED`):** Tráfico normal hacia el microservicio de Cuentas.
 - **Estado ABIERTO (`OPEN`):** Si el servicio de Cuentas falla 3 veces consecutivas por timeout o caída, el disyuntor se "abre" durante 30 segundos. Durante ese tiempo, las peticiones entrantes son rechazadas de inmediato sin esperar 5 segundos de timeout, evitando que los hilos del servidor se agoten.
 - **Estado SEMI-ABIERTO (`HALF-OPEN`):** Pasado el tiempo de enfriamiento, permite pasar una petición de prueba. Si responde exitosamente, el disyuntor se vuelve a cerrar.
 
 ### 2. Sondas de Salud de Kubernetes (Probes)
+
 - **Liveness Probe (`/health/live`):** Verifica cada 10 segundos que el proceso de FastAPI esté vivo. Si el hilo principal se congela en un bucle infinito, Kubernetes destruye el Pod y levanta uno nuevo automáticamente.
 - **Readiness Probe (`/health/ready`):** Verifica que la base de datos responda y que el circuito no esté saturado. Si el pod está sobrecargado, el balanceador de carga deja de enviarle tráfico hasta que se recupere.
 
@@ -244,16 +264,21 @@ El cliente `AccountsServiceClient` incluye un disyuntor automático:
 Si el profesor o evaluador te hace preguntas clave, aquí tienes las respuestas directas:
 
 ### P1: ¿Por qué usaron Kubernetes (EKS) en lugar de una simple máquina virtual EC2?
+
 > **Respuesta:** *"Porque Kubernetes nos brinda auto-recuperación (self-healing), balanceo de carga nativo y despliegues sin caída de servicio (zero-downtime rolling updates). Si el contenedor falla, Kubernetes lo reinicia en segundos. Además, nos permite aislar dependencias y escalar horizontalmente el microservicio de forma elástica."*
 
 ### P2: ¿Cómo resolvieron la autenticación en el CI/CD de GitHub Actions?
+
 > **Respuesta:** *"Implementamos OpenID Connect (OIDC) federado con AWS IAM. No guardamos llaves fijas ni contraseñas en los secretos de GitHub, lo que elimina el riesgo de fuga de credenciales. GitHub solicita un token JWT firmado y AWS STS le concede un rol temporal de mínimos privilegios solo mientras corre el pipeline."*
 
 ### P3: ¿Cómo evitan que una transacción se duplique si el cliente tiene problemas de conexión?
+
 > **Respuesta:** *"Mediante el uso estricto de Idempotencia. El cliente envía un UUID único en la cabecera `Idempotency-Key`. Nuestro servicio guarda el hash de la transacción; si la petición se reintenta, el sistema detecta la llave existente y devuelve la misma confirmación contable anterior sin volver a impactar el saldo en el microservicio de cuentas."*
 
 ### P4: ¿Qué sucede si el microservicio de Cuentas externo se cae o está lento?
+
 > **Respuesta:** *"Implementamos el patrón Circuit Breaker en el cliente HTTP. Si el servicio de Cuentas falla reiteradamente, el circuito se abre para evitar saturar de peticiones en espera a nuestra propia aplicación, respondiendo con un error HTTP 503 estandarizado bajo el RFC 7807 y protegiendo la estabilidad del clúster."*
 
 ### P5: ¿Qué medidas de seguridad tiene el contenedor Docker?
+
 > **Respuesta:** *"Utilizamos compilación Multi-stage para que la imagen final solo contenga las librerías estrictamente necesarias (pesa solo 75 MB). Además, el contenedor se ejecuta bajo un usuario no-root con UID 1000 (`appuser`), garantizando que incluso ante una vulnerabilidad en el código, el atacante no obtenga privilegios de administrador sobre el nodo del clúster."*

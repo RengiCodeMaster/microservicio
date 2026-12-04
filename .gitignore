@@ -78,3 +78,8 @@ cover/
 .DS_Store
 Thumbs.db
 
+
+# Parcial 2 sub-repository
+proyecto-parcial-2/
+
+docs
