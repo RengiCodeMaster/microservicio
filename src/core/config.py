@@ -1,5 +1,5 @@
 from decimal import Decimal
-from typing import List, Optional
+
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -19,9 +19,10 @@ class Settings(BaseSettings):
 
     # Seguridad e Interoperabilidad (SPEC-11)
     CORS_ALLOWED_ORIGINS: str = ""
-    DOCS_ENABLED: Optional[bool] = None
+    DOCS_ENABLED: bool | None = None
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_REQUESTS_PER_MIN: int = 120
+    TRUSTED_PROXY_HEADERS: bool = False
     MODSEC_RULE_ENGINE: str = "On"
 
     DATABASE_URL: str = "sqlite+aiosqlite:///./deposits.db"
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
         return value
 
     @property
-    def cors_origins_list(self) -> List[str]:
+    def cors_origins_list(self) -> list[str]:
         origins = [origin.strip() for origin in self.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
         if self.ENV.lower() == "production":
             return [origin for origin in origins if origin != "*"]

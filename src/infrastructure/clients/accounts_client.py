@@ -1,11 +1,12 @@
+import re
 import time
 from decimal import Decimal
-from typing import Any, Dict
+from typing import Any
+
 import httpx
 
 from src.core.config import settings
 from src.core.exceptions import (
-    AccountCurrencyMismatchError,
     AccountFrozenError,
     AccountNotFoundError,
     AccountsServiceUnavailableError,
@@ -52,11 +53,17 @@ class AccountsServiceClient:
         self.timeout = timeout
         self.circuit_breaker = SimpleCircuitBreaker()
 
-    async def get_account(self, account_id: str, correlation_id: str) -> Dict[str, Any]:
+    def _build_account_url(self, account_id: str, suffix: str = "") -> str:
+        """Valida account_id contra SSRF/path traversal antes de interpolar en URL."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", account_id or ""):
+            raise AccountNotFoundError(account_id=account_id)
+        return f"{self.base_url}/api/v1/accounts/{account_id}{suffix}"
+
+    async def get_account(self, account_id: str, correlation_id: str) -> dict[str, Any]:
         if not self.circuit_breaker.can_request():
             raise AccountsServiceUnavailableError("Circuit Breaker OPEN hacia el Microservicio de Cuentas.")
 
-        url = f"{self.base_url}/api/v1/accounts/{account_id}"
+        url = self._build_account_url(account_id)
         headers = {"X-Correlation-ID": correlation_id}
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
@@ -96,11 +103,11 @@ class AccountsServiceClient:
         amount: Decimal,
         channel: str,
         correlation_id: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         if not self.circuit_breaker.can_request():
             raise AccountsServiceUnavailableError("Circuit Breaker OPEN hacia el Microservicio de Cuentas.")
 
-        url = f"{self.base_url}/api/v1/accounts/{account_id}/credits"
+        url = self._build_account_url(account_id, "/credits")
         payload = {
             "deposit_reference": deposit_reference,
             "amount": float(amount),

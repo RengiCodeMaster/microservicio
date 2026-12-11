@@ -3,7 +3,6 @@ import threading
 import time
 import uuid
 from collections import defaultdict, deque
-from typing import Deque, Dict, Set, Tuple
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -13,14 +12,14 @@ from src.core.config import settings
 from src.core.logging import logger
 from src.schemas.problem_details import ProblemDetails
 
-RATE_LIMIT_EXEMPT_PATHS: Set[str] = {"/health/live", "/health/ready"}
+RATE_LIMIT_EXEMPT_PATHS: set[str] = {"/health/live", "/health/ready"}
 
 
 class SlidingWindowRateLimiter:
     """Limitador de tasa en memoria por ventana deslizante de 60 segundos."""
 
     def __init__(self) -> None:
-        self._hits: Dict[str, Deque[float]] = defaultdict(deque)
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
 
     def check_and_record(
@@ -28,7 +27,7 @@ class SlidingWindowRateLimiter:
         key: str,
         limit: int,
         window_sec: float = 60.0,
-    ) -> Tuple[bool, int]:
+    ) -> tuple[bool, int]:
         if limit <= 0:
             return False, int(window_sec)
 
@@ -56,9 +55,10 @@ rate_limiter = SlidingWindowRateLimiter()
 
 
 def _extract_client_ip(request: Request) -> str:
-    forwarded_for = request.headers.get("X-Forwarded-For")
-    if forwarded_for:
-        return forwarded_for.split(",")[0].strip() or "unknown"
+    if settings.TRUSTED_PROXY_HEADERS:
+        forwarded_for = request.headers.get("X-Forwarded-For")
+        if forwarded_for:
+            return forwarded_for.split(",")[0].strip() or "unknown"
     if request.client and request.client.host:
         return request.client.host
     return "unknown"

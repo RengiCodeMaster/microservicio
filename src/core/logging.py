@@ -5,15 +5,15 @@ import queue
 import socket
 import sys
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from logging.handlers import QueueHandler, QueueListener
-from typing import Any, Optional
+from typing import Any
 
 from src.core.config import settings
 
 LOGSTASH_QUEUE_MAXSIZE = 1000
 
-_queue_listener: Optional[QueueListener] = None
+_queue_listener: QueueListener | None = None
 _listener_lock = threading.Lock()
 
 
@@ -41,7 +41,7 @@ class JSONFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         log_entry: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "service": self.service_name,
             "environment": self.environment,
@@ -104,7 +104,7 @@ class TCPLogstashHandler(logging.Handler):
         self.host = host
         self.port = port
         self.timeout = timeout
-        self._sock: Optional[socket.socket] = None
+        self._sock: socket.socket | None = None
         self._sock_lock = threading.Lock()
 
     def _close_socket(self) -> None:
@@ -119,7 +119,7 @@ class TCPLogstashHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             payload = (self.format(record) + "\n").encode("utf-8")
-        except Exception:
+        except Exception:  # noqa: BLE001
             return
 
         with self._sock_lock:
@@ -131,7 +131,7 @@ class TCPLogstashHandler(logging.Handler):
             except (OSError, TimeoutError):
                 # Tolerancia a fallos: cerrar socket y continuar sin lanzar excepciones
                 self._close_socket()
-            except Exception:
+            except Exception:  # noqa: BLE001
                 self._close_socket()
 
     def close(self) -> None:
@@ -147,20 +147,20 @@ def shutdown_logging() -> None:
         if _queue_listener is not None:
             try:
                 _queue_listener.stop()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                sys.stderr.write(f"logging listener stop warning: {exc}\n")
             finally:
                 _queue_listener = None
 
 
 def setup_logger(
-    log_level: Optional[str] = None,
-    service_name: Optional[str] = None,
-    environment: Optional[str] = None,
-    logstash_enabled: Optional[bool] = None,
-    logstash_host: Optional[str] = None,
-    logstash_port: Optional[int] = None,
-    logstash_timeout: Optional[float] = None,
+    log_level: str | None = None,
+    service_name: str | None = None,
+    environment: str | None = None,
+    logstash_enabled: bool | None = None,
+    logstash_host: str | None = None,
+    logstash_port: int | None = None,
+    logstash_timeout: float | None = None,
     logger_name: str = "usd_deposit_service",
     force: bool = False,
 ) -> logging.Logger:
@@ -189,8 +189,8 @@ def setup_logger(
             target_logger.removeHandler(existing)
             try:
                 existing.close()
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                sys.stderr.write(f"logging handler close warning: {exc}\n")
 
     formatter = JSONFormatter(service_name=resolved_service, environment=resolved_env)
 

@@ -1,6 +1,7 @@
 import time
 import uuid
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -166,5 +167,13 @@ app = create_app()
 
 
 if __name__ == "__main__":
+    import os
+
     import uvicorn
-    uvicorn.run("src.main:app", host="0.0.0.0", port=settings.PORT, reload=True, server_header=False)
+    uvicorn.run(
+        "src.main:app",
+        host=os.getenv("UVICORN_HOST", "127.0.0.1"),
+        port=settings.PORT,
+        reload=True,
+        server_header=False,
+    )
